@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Surosh – Der verlassene Park</title>
+<style>
+  * { box-sizing: border-box; }
+  body { background:#0b0b0f; color:#d8d8d8; font-family: Georgia, serif; max-width:760px; margin:0 auto; padding:16px; line-height:1.55; }
+  h1 { color:#b22222; text-align:center; letter-spacing:4px; margin:6px 0; }
+  h2 { color:#c9a227; margin:4px 0 8px; font-size:18px; }
+  #hud { display:flex; flex-wrap:wrap; gap:8px; justify-content:space-between; font-size:14px; color:#aaa; border:1px solid #333; padding:8px; background:#0f0f14; margin-bottom:10px; }
+  #hud span b { color:#e8e8e8; }
+  #story { min-height:200px; border:1px solid #333; padding:16px; background:#111116; white-space:pre-wrap; }
+  #log { min-height:60px; border:1px dashed #442; padding:8px; margin-top:8px; font-size:14px; color:#bba; white-space:pre-wrap; }
+  button { display:block; width:100%; margin:8px 0; padding:12px; background:#1c1c24; color:#e8e8e8; border:1px solid #b22222; cursor:pointer; font-size:16px; border-radius:4px; }
+  button:hover { background:#2a1010; }
+  button:disabled { opacity:.4; cursor:not-allowed; }
+  .row { display:flex; gap:8px; }
+  .row button { flex:1; }
+  .bar { height:10px; background:#222; border:1px solid #444; margin:4px 0; }
+  .bar > div { height:100%; background:#b22222; }
+  .small { font-size:13px; color:#999; }
+  .center { text-align:center; }
+</style>
+</head>
+<body>
+<h1>SUROSH</h1>
+<div id="hud"></div>
+<div id="story"></div>
+<div id="log"></div>
+<div id="choices"></div>
+
+<script>
+// ---------- FIGUREN ----------
+const FIGUREN = {
+  erfan:  { name:"Erfan",  beschr:"dünn, schwarze Haare, Monobraue" },
+  linas:  { name:"Linas",  beschr:"mitteldick, blonde Haare" },
+  surosh: { name:"Surosh", beschr:"sehr, sehr dünn, spricht sich Suro-sh" },
+  adnan:  { name:"Adnan",  beschr:"etwas dicker, braune Haare, ein bisschen Akne" },
+  kamran: { name:"Kamran", beschr:"dichte, fluffige Haare, ein bisschen Emo" },
+  luca:   { name:"Luca",   beschr:"ruhiger Freund mit Taschenlampe" },
+  mohammed:{ name:"Mohammed", beschr:"sehr schnell, athletischer Körper, Clownsmaske" },
+  mortaza: { name:"Mortaza", beschr:"sehr dick, riesige Kraft, schwarze Haare, afghanisches Gesicht, Clownsmaske" },
+  mikhailo:{ name:"Mikhailo", beschr:"normaler Russe, blonde Haare, fährt ein E-Bike" }
+};
+
+// ---------- WAFFEN ----------
+const WAFFEN = {
+  taschenlampe: { name:"Taschenlampe", schaden:[3,6],  preis:0,  text:"leuchtet und schlägt zur Not zu" },
+  baseballschl: { name:"Baseballschläger", schaden:[6,11], preis:25, text:"solide und laut" },
+  feuerhaken:   { name:"Feuerhaken", schaden:[8,14], preis:45, text:"alt, schwer, rostig" },
+  signalpistole:{ name:"Signalpistole", schaden:[12,20], preis:80, text:"grelles Licht, das Schatten verbrennt" },
+  nagelpistole: { name:"Nagelpistole", schaden:[16,26], preis:120, text:"Werkzeug aus dem Park-Lager" }
+};
+
+// ---------- RÜSTUNG (Skin-Upgrades) ----------
+const RUESTUNG = {
+  hoodie:   { name:"Alter Hoodie", schutz:0, preis:0 },
+  lederjacke:{ name:"Lederjacke", schutz:2, preis:30 },
+  motorrad: { name:"Motorradjacke", schutz:4, preis:60 },
+  schutzweste:{ name:"Schutzweste", schutz:7, preis:100 },
+  schwarzerritter:{ name:"Schwarzer Skin: Park-Wächter", schutz:10, preis:160 }
+};
+
+// ---------- SPIELSTAND ----------
+let S;
+function neuesSpiel() {
+  S = {
+    kapitel: "menue",
+    leben: 40, maxLeben: 40,
+    muenzen: 20,
+    waffe: "taschenlampe",
+    waffenBesitz: ["taschenlampe"],
+    ruestung: "hoodie",
+    ruestungBesitz: ["hoodie"],
+    heiltraenke: 1,
+    begleiter: [],
+    held: "erfan",
+    kampf: null,
+    flags: {}
+  };
+}
+neuesSpiel();
+
+// ---------- HILFSFUNKTIONEN ----------
+function zufall(a, b) { return Math.floor(Math.random() * (b - a + 1)) + a; }
+function el(id) { return document.getElementById(id); }
+function setStory(t) { el("story").textContent = t; }
+function logText(t) { el("log").textContent = t; }
+function hud() {
+  const w = WAFFEN[S.waffe], r = RUESTUNG[S.ruestung];
+  el("hud").innerHTML =
+    "<span>Held: <b>" + FIGUREN[S.held].name + "</b></span>" +
+    "<span>Leben: <b>" + S.leben + "/" + S.maxLeben + "</b></span>" +
+    "<span>Münzen: <b>" + S.muenzen + "</b></span>" +
+    "<span>Waffe: <b>" + w.name + "</b></span>" +
+    "<span>Skin: <b>" + r.name + "</b></span>" +
+    "<span>Heiltränke: <b>" + S.heiltraenke + "</b></span>";
+}
+function buttons(liste) {
+  const box = el("choices");
+  box.innerHTML = "";
+  liste.forEach(function (b) {
+    const btn = document.createElement("button");
+    btn.textContent = b.t;
+    if (b.aus) btn.disabled = true;
+    btn.onclick = b.f;
+    box.appendChild(btn);
+  });
+}
+function gehe(kap) { S.kapitel = kap; zeige(); }
+
+// ---------- MENÜ ----------
+function menue() {
+  hud();
+  setStory("SUROSH\nDer verlassene Park\n\nZwei Freunde. Ein verschwundener dritter. Ein Park, der nachts nicht schläft.\n\nHorror-Textadventure mit Kämpfen, Waffen, Skins und einem Endboss.");
+  logText("");
+  buttons([
+    { t:"Neues Spiel", f:function(){ neuesSpiel(); gehe("haus1"); } },
+    { t:"Figuren ansehen", f:figurenSeite },
+    { t:"Spielanleitung", f:anleitung }
+  ]);
+}
+function figurenSeite() {
+  let t = "FIGUREN\n\n";
+  Object.keys(FIGUREN).forEach(function (k) { t += FIGUREN[k].name + ": " + FIGUREN[k].beschr + "\n"; });
+  setStory(t);
+  buttons([ { t:"Zurück", f:menue } ]);
+}
+function anleitung() {
+  setStory("SPIELANLEITUNG\n\nDu entscheidest bei jeder Szene, was passiert. In Kämpfen kannst du angreifen, einen Heiltrank nutzen oder fliehen. Münzen findest du bei Gegnern und im Park. Im Laden des Parks tauschst du sie gegen bessere Waffen und stärkere Skins (Rüstung). Wechsle jederzeit zwischen deinen Waffen. Das Spiel hat mehrere Kapitel und einen Endboss.");
+  buttons([ { t:"Zurück", f:menue } ]);
+}
+
+// ---------- LADEN: WAFFEN UND SKINS ----------
+function laden(zurueck) {
+  hud();
+  setStory("PARK-LAGER\n\nEin alter Verkaufsstand, den noch niemand geplündert hat. Du hast " + S.muenzen + " Münzen.");
+  const liste = [];
+  Object.keys(WAFFEN).forEach(function (k) {
+    if (S.waffenBesitz.indexOf(k) >= 0) return;
+    const w = WAFFEN[k];
+    liste.push({ t:"Kaufen: " + w.name + " (" + w.schaden[0] + "-" + w.schaden[1] + " Schaden) – " + w.preis + " Münzen", aus:S.muenzen < w.preis, f:function(){ S.muenzen -= w.preis; S.waffenBesitz.push(k); S.waffe = k; laden(zurueck); } });
+  });
+  Object.keys(RUESTUNG).forEach(function (k) {
+    if (S.ruestungBesitz.indexOf(k) >= 0) return;
+    const r = RUESTUNG[k];
+    liste.push({ t:"Skin-Upgrade: " + r.name + " (Schutz " + r.schutz + ") – " + r.preis + " Münzen", aus:S.muenzen < r.preis, f:function(){ S.muenzen -= r.preis; S.ruestungBesitz.push(k); S.ruestung = k; laden(zurueck); } });
+  });
+  liste.push({ t:"Heiltrank kaufen – 15 Münzen", aus:S.muenzen < 15, f:function(){ S.muenzen -= 15; S.heiltraenke++; laden(zurueck); } });
+  liste.push({ t:"Ausrüstung wechseln", f:function(){ ausruestung(function(){ laden(zurueck); }); } });
+  liste.push({ t:"Laden verlassen", f:function(){ gehe(zurueck); } });
+  buttons(liste);
+}
+function ausruestung(zurueck) {
+  hud();
+  setStory("AUSRÜSTUNG\n\nWähle, was du trägst.");
+  const liste = [];
+  S.waffenBesitz.forEach(function (k) {
+    liste.push({ t:"Waffe: " + WAFFEN[k].name + (S.waffe === k ? " (aktiv)" : ""), f:function(){ S.waffe = k; ausruestung(zurueck); } });
+  });
+  S.ruestungBesitz.forEach(function (k) {
+    liste.push({ t:"Skin: " + RUESTUNG[k].name + (S.ruestung === k ? " (aktiv)" : ""), f:function(){ S.ruestung = k; ausruestung(zurueck); } });
+  });
+  liste.push({ t:"Fertig", f:zurueck });
+  buttons(liste);
+}
+
+// ---------- KAMPFSYSTEM ----------
+function kampfStart(gegner, danach, bei_flucht) {
+  S.kampf = { gegner: JSON.parse(JSON.stringify(gegner)), danach: danach, flucht: bei_flucht };
+  S.kapitel = "kampf";
+  kampfAnzeige("Der Kampf beginnt!");
+}
+function kampfAnzeige(meldung) {
+  hud();
+  const g = S.kampf.gegner;
+  const prozent = Math.max(0, Math.round(g.hp / g.maxhp * 100));
+  setStory(g.name + "\n" + g.text + "\n\nGegner-Leben: " + Math.max(0, g.hp) + "/" + g.maxhp);
+  logText(meldung);
+  const liste = [
+    { t:"Angreifen mit " + WAFFEN[S.waffe].name, f:angriff },
+    { t:"Waffe wechseln", f:function(){ ausruestung(function(){ kampfAnzeige("Du hast die Ausrüstung gewechselt."); }); } },
+    { t:"Heiltrank benutzen (" + S.heiltraenke + ")", aus:S.heiltraenke < 1, f:heilen }
+  ];
+  if (S.kampf.flucht) liste.push({ t:"Fliehen", f:fliehen });
+  buttons(liste);
+}
+function angriff() {
+  const g = S.kampf.gegner, w = WAFFEN[S.waffe];
+  let schaden = zufall(w.schaden[0], w.schaden[1]);
+  let meld = "Du triffst " + g.name + " mit " + w.name + " für " + schaden + " Schaden.";
+  g.hp -= schaden;
+  if (g.hp <= 0) {
+    const beute = zufall(g.beute[0], g.beute[1]);
+    S.muenzen += beute;
+    S.leben = Math.min(S.maxLeben, S.leben + 3);
+    S.kampf.danach_text = meld + "\n" + g.name + " ist besiegt. Du findest " + beute + " Münzen.";
+    const weiter = S.kampf.danach;
+    S.kampf = null;
+    logText(meld + "\n" + g.name + " ist besiegt. Du findest " + beute + " Münzen.");
+    hud();
+    buttons([ { t:"Weiter", f:function(){ gehe(weiter); } } ]);
+    return;
+  }
+  meld += gegnerZug(g);
+  if (S.leben <= 0) { tot(); return; }
+  kampfAnzeige(meld);
+}
+function gegnerZug(g) {
+  if (Math.random() < g.treffer) {
+    const roh = zufall(g.schaden[0], g.schaden[1]);
+    const echt = Math.max(1, roh - RUESTUNG[S.ruestung].schutz);
+    S.leben -= echt;
+    return "\n" + g.name + " trifft dich für " + echt + " Schaden.";
+  }
+  return "\n" + g.name + " verfehlt dich.";
+}
+function heilen() {
+  if (S.heiltraenke < 1) return;
+  S.heiltraenke--;
+  const h = 20;
+  S.leben = Math.min(S.maxLeben, S.leben + h);
+  let meld = "Du trinkst einen Heiltrank und bekommst " + h + " Leben zurück.";
+  meld += gegnerZug(S.kampf.gegner);
+  if (S.leben <= 0) { tot(); return; }
+  kampfAnzeige(meld);
+}
+function fliehen() {
+  if (Math.random() < 0.55) {
+    const ziel = S.kampf.flucht;
+    S.kampf = null;
+    logText("Du entkommst gerade so.");
+    gehe(ziel);
+  } else {
+    let meld = "Die Flucht misslingt!";
+    meld += gegnerZug(S.kampf.gegner);
+    if (S.leben <= 0) { tot(); return; }
+    kampfAnzeige(meld);
+  }
+}
+function tot() {
+  hud();
+  setStory("Du gehst zu Boden. Alles wird dunkel, und irgendwo summt ein altes Lied.\n\nGAME OVER");
+  logText("");
+  buttons([
+    { t:"Zum letzten Kapitel zurück", f:function(){ S.leben = S.maxLeben; S.kampf = null; gehe(S.letztesKapitel || "haus1"); } },
+    { t:"Zum Menü", f:function(){ neuesSpiel(); gehe("menue"); } }
+  ]);
+}
+</script>
